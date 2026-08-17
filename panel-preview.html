@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<title>面板预览 · v2 设计</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  html, body { margin: 0; padding: 0; background: #f0f2f5; font-family: -apple-system, "Segoe UI", system-ui, sans-serif; color: #1c1f24; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: #6b7280; font-size: 13px; margin: 0 0 28px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 28px; }
+  .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 14px; padding: 22px; box-shadow: 0 4px 16px rgba(15,23,42,0.04); }
+  .card h2 { margin: 0 0 6px; font-size: 14px; color: #1c1f24; }
+  .card .meta { color: #6b7280; font-size: 12px; margin: 0 0 18px; }
+  .stage { display: flex; align-items: flex-start; justify-content: center;
+    background: linear-gradient(135deg,#22262e,#3a3f4b); border-radius: 10px; padding: 32px; min-height: 280px;
+  }
+  .stage.alt { background: linear-gradient(135deg,#f5f7fa,#e8ebf0); }
+
+  /* ============ 面板本体(深色) ============ */
+  .lcp {
+    --bg-card: #16181d;
+    --bg-btn: rgba(255,255,255,0.06);
+    --bg-btn-h: rgba(255,255,255,0.11);
+    --bd-soft: rgba(255,255,255,0.08);
+    --bd-strong: rgba(255,255,255,0.14);
+    --tx: #e7e9ee;
+    --tx-2: rgba(231,233,238,0.62);
+    --tx-3: rgba(231,233,238,0.38);
+    --c-primary: #4dd4b0;
+    --c-up: #6eb4f0; --c-up-bg: rgba(110,180,240,0.10); --c-up-bd: rgba(110,180,240,0.28);
+    --c-down: #e8a368; --c-down-bg: rgba(232,163,104,0.10); --c-down-bd: rgba(232,163,104,0.26);
+    --c-danger: #ec6a6a;
+    --r: 8px;
+
+    width: 480px;
+    background: var(--bg-card); color: var(--tx);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 10px;
+    overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.35); font-size: 14px;
+  }
+  .lcp-head { display:flex; align-items:center; gap:10px; padding:8px 12px; min-height:44px;
+    background: rgba(255,255,255,0.05); cursor:move; user-select:none; }
+  .lcp-title { font-size: 15px; font-weight: 600; display:flex; align-items:center; gap:8px; flex:1; }
+  .lcp-dot { width:8px; height:8px; border-radius:50%; background:#6b7075; }
+  .lcp-dot.on { background:#3ecf8e; box-shadow:0 0 8px #3ecf8e; }
+  .lcp-arrow { font-size:13px; color:#99a2ad; }
+  .lcp-body { border-top: 1px solid var(--bd-soft); }
+  .lcp-tools { display:flex; flex-direction:column; gap:13px; padding:14px 16px; }
+
+  .lcp-btn {
+    position:relative; border:1px solid transparent; border-radius:var(--r);
+    padding:6px 10px; font-size:12px; font-weight:500; cursor:pointer;
+    background:var(--bg-btn); color:var(--tx); white-space:nowrap;
+    transition: background .14s, border-color .14s, color .14s;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    min-height:30px; line-height:1;
+  }
+  .lcp-btn:hover { background:var(--bg-btn-h); }
+  .lcp-btn-primary { width:100%; padding:10px 14px; font-size:13.5px; font-weight:600;
+    min-height:40px; letter-spacing:.02em; }
+  .lcp-btn-primary.green { background: linear-gradient(180deg,#4dd4b0,#38b69a); color:#0d2a23;
+    border-color: rgba(255,255,255,0.15);
+    box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 4px 14px rgba(77,212,176,0.18); }
+  .lcp-btn.upload    { background:var(--c-up-bg);   color:var(--c-up);   border-color:var(--c-up-bd); }
+  .lcp-btn.download  { background:var(--c-down-bg); color:var(--c-down); border-color:var(--c-down-bd); }
+  .lcp-btn.danger    { background:rgba(236,106,106,0.10); color:var(--c-danger); border-color:rgba(236,106,106,0.28); }
+  .lcp-btn.ghost { background:transparent; }
+
+  .lcp-ico { width:14px; height:14px; flex-shrink:0; stroke:currentColor; }
+  .lcp-ico.big { width:16px; height:16px; }
+  .lcp-ico.sm { width:13px; height:13px; }
+
+  .lcp-section { display:flex; flex-direction:column; gap:6px; }
+  .lcp-section-title { font-size:10.5px; font-weight:600; color:var(--tx-3);
+    letter-spacing:.12em; text-transform:uppercase; padding:0 2px;
+    display:flex; align-items:center; gap:8px; user-select:none; }
+  .lcp-section-title::after { content:""; flex:1; height:1px; background:var(--bd-soft); }
+  .lcp-section-grid { display:grid; gap:6px; }
+  .lcp-section-grid.cols-2 { grid-template-columns:1fr 1fr; }
+  .lcp-section-grid.cols-2-3 { grid-template-columns:auto 1fr; }
+  .lcp-section-grid.cols-5 { grid-template-columns:repeat(5,1fr); }
+  .lcp-section-grid.cols-5 .lcp-btn { padding:6px 2px; font-size:11.5px; letter-spacing:.02em; min-height:32px; }
+
+  .lcp-chk { display:inline-flex; align-items:center; gap:6px; font-size:12px;
+    color:var(--tx-2); cursor:pointer; user-select:none; min-height:30px; padding:0 10px;
+    border-radius:var(--r); background:var(--bg-btn); border:1px solid transparent; }
+  .lcp-chk:hover { background:var(--bg-btn-h); color:var(--tx); }
+  .lcp-chk input { width:13px; height:13px; accent-color:var(--c-primary); cursor:pointer; margin:0; }
+
+  .lcp-search { width:100%; box-sizing:border-box; border:1px solid var(--bd-strong);
+    background:rgba(0,0,0,0.2); border-radius:6px; padding:7px 10px; font-size:12px;
+    color:inherit; outline:none; }
+  .lcp-status { padding:0 16px 12px; font-size:12px; color:var(--tx-2); line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>面板预览 · 整改 v2</h1>
+  <p class="sub">降饱和度 + 设计 token + 节标签做弱 + 480px 面板。三个状态：空闲 / 转写中 / 纯亮色</p>
+  <div class="grid">
+
+    <!-- ====== 状态 1：空闲 ====== -->
+    <div class="card">
+      <h2>状态 A · 空闲（默认）</h2>
+      <p class="meta">480px 宽 · 5 个 section · 从少到多排序</p>
+      <div class="stage">
+        <div class="lcp" style="margin:0">
+          <div class="lcp-head">
+            <span class="lcp-dot on"></span>
+            <span class="lcp-title">字幕列表</span>
+            <span class="lcp-arrow">▾</span>
+          </div>
+          <div class="lcp-body">
+            <div class="lcp-tools">
+              <input class="lcp-search" placeholder="搜索字幕内容…">
+
+              <div class="lcp-section">
+                <button class="lcp-btn lcp-btn-primary green">
+                  <svg class="lcp-ico big" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                  音频转字幕
+                </button>
+              </div>
+
+              <div class="lcp-section">
+                <div class="lcp-section-title">转写控制</div>
+                <div class="lcp-section-grid cols-2">
+                  <button class="lcp-btn">
+                    <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    字幕识别设置
+                  </button>
+                  <button class="lcp-btn">
+                    <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M21 21v-5h-5"/></svg>
+                    重新解析
+                  </button>
+                </div>
+              </div>
+
+              <div class="lcp-section">
+                <div class="lcp-section-title">上传</div>
+                <div class="lcp-section-grid cols-2">
+                  <button class="lcp-btn upload">
+                    <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    上传音频
+                  </button>
+                  <button class="lcp-btn upload">
+                    <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    上传字幕
+                  </button>
+                </div>
+              </div>
+
+              <div class="lcp-section">
+                <div class="lcp-section-title">下载</div>
+                <div class="lcp-section-grid cols-5">
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>MP4</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>音频</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>SRT</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>VTT</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>TXT</button>
+                </div>
+              </div>
+
+              <div class="lcp-section">
+                <div class="lcp-section-title">日志</div>
+                <div class="lcp-section-grid cols-2-3">
+                  <label class="lcp-chk"><input type="checkbox"> 自动日志</label>
+                  <button class="lcp-btn">
+                    <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                    导出日志
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== 状态 2：转写中 ====== -->
+    <div class="card">
+      <h2>状态 B · 转写中</h2>
+      <p class="meta">主按钮变 "模型加载中 X%" 灰化；下方出现红色 "取消转写"</p>
+      <div class="stage">
+        <div class="lcp" style="margin:0">
+          <div class="lcp-head">
+            <span class="lcp-dot on"></span>
+            <span class="lcp-title">字幕列表</span>
+            <span class="lcp-arrow">▾</span>
+          </div>
+          <div class="lcp-body">
+            <div class="lcp-tools">
+              <input class="lcp-search" placeholder="搜索字幕内容…">
+
+              <div class="lcp-section" style="opacity:.55">
+                <button class="lcp-btn lcp-btn-primary green" disabled style="background:linear-gradient(180deg,#4f7569,#3e5a52); color:rgba(255,255,255,0.7); box-shadow:none;">
+                  <svg class="lcp-ico big" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                  模型加载中… 37%
+                </button>
+                <button class="lcp-btn danger" style="width:100%">
+                  <svg class="lcp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  取消转写
+                </button>
+              </div>
+
+              <div class="lcp-section" style="opacity:.5; pointer-events:none">
+                <div class="lcp-section-title">转写控制</div>
+                <div class="lcp-section-grid cols-2">
+                  <button class="lcp-btn" disabled>字幕识别设置</button>
+                  <button class="lcp-btn" disabled>重新解析</button>
+                </div>
+              </div>
+
+              <div class="lcp-section">
+                <div class="lcp-section-title">下载</div>
+                <div class="lcp-section-grid cols-5">
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>MP4</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>音频</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>SRT</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>VTT</button>
+                  <button class="lcp-btn download"><svg class="lcp-ico sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>TXT</button>
+                </div>
+              </div>
+            </div>
+            <div class="lcp-status">正在处理 base 模型 (14s) · 已转写 0:42 / 4:18</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

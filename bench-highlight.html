@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 16px; }
+  .lcp-list { height: 300px; overflow: auto; border: 1px solid #444; }
+  .lcp-item { padding: 4px 8px; border-bottom: 1px solid #eee; }
+  .lcp-item.active { background: #4dd4b0; color: #063; }
+  #status { color: #666; font-size: 13px; }
+</style>
+</head>
+<body>
+<div id="status">running…</div>
+<div id="list" class="lcp-list"></div>
+<script>
+  function buildCaps(n) {
+    const caps = [];
+    for (let i = 0; i < n; i++) caps.push({ start: i * 4, end: i * 4 + 3.5, text: '句' + i });
+    return caps;
+  }
+  function buildRows(n) {
+    const list = document.getElementById('list');
+    list.innerHTML = '';
+    const rows = [];
+    for (let i = 0; i < n; i++) {
+      const d = document.createElement('div');
+      d.className = 'lcp-item';
+      d.dataset.start = i * 4;
+      d.textContent = '句' + i;
+      list.appendChild(d);
+      rows.push(d);
+    }
+    return rows;
+  }
+
+  // 旧实现（级别一前）：线性查找 + 句切换帧全量 forEach 遍历 _rowCache
+  function makeOld(caps, rows) {
+    let _lastActive = -2, _lastActiveRow = null;
+    return function (t) {
+      let activeIdx = -1;
+      for (let i = 0; i < caps.length; i++) {
+        if (t >= caps[i].start - 0.05 && t <= caps[i].end + 0.05) { activeIdx = i; break; }
+      }
+      const switched = activeIdx !== _lastActive;
+      if (!switched) return false;
+      _lastActive = activeIdx;
+      const activeRow = activeIdx >= 0 && rows[activeIdx] ? rows[activeIdx] : null;
+      const prev = _lastActiveRow;
+      if (prev && prev !== activeRow) {
+        prev.classList.remove('fade-out'); void prev.offsetWidth; prev.classList.add('fade-out');
+        clearTimeout(prev._fadeT); prev._fadeT = setTimeout(() => prev.classList.remove('fade-out'), 900);
+      }
+      _lastActiveRow = activeRow;
+      let scrolled = false;
+      rows.forEach((r, i) => {
+        const on = i === activeIdx;
+        if (r.classList.contains('active') !== on) r.classList.toggle('active', on);
+        if (on && !scrolled) {
+          const cr = r.getBoundingClientRect();
+          const pr = list.getBoundingClientRect();
+          if (cr.top < pr.top + 4 || cr.bottom > pr.bottom - 4) r.scrollIntoView({ block: 'nearest' });
+          scrolled = true;
+        }
+      });
+      return true;
+    };
+  }
+
+  // 新实现（级别一后）：二分 + 线性保底 + 句切换帧只操作 prev/active 两行
+  function makeNew(caps, rows) {
+    let _lastActive = -2, _lastActiveRow = null;
+    return function (t) {
+      const len = caps.length;
+      let activeIdx = -1;
+      let lo = 0, hi = len - 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const c = caps[mid];
+        if (t < c.start - 0.05) hi = mid - 1;
+        else if (t > c.end + 0.05) lo = mid + 1;
+        else { activeIdx = mid; break; }
+      }
+      if (activeIdx < 0) {
+        for (let i = 0; i < len; i++) {
+          if (t >= caps[i].start - 0.05 && t <= caps[i].end + 0.05) { activeIdx = i; break; }
+        }
+      }
+      const switched = activeIdx !== _lastActive;
+      if (!switched) return false;
+      _lastActive = activeIdx;
+      const activeRow = activeIdx >= 0 && rows[activeIdx] ? rows[activeIdx] : null;
+      const prev = _lastActiveRow;
+      if (prev && prev !== activeRow) {
+        prev.classList.remove('active');
+        prev.classList.remove('fade-out'); void prev.offsetWidth; prev.classList.add('fade-out');
+        clearTimeout(prev._fadeT); prev._fadeT = setTimeout(() => prev.classList.remove('fade-out'), 900);
+      }
+      if (activeRow) {
+        activeRow.classList.add('active');
+        const cr = activeRow.getBoundingClientRect();
+        const pr = list.getBoundingClientRect();
+        if (cr.top < pr.top + 4 || cr.bottom > pr.bottom - 4) activeRow.scrollIntoView({ block: 'nearest' });
+      }
+      _lastActiveRow = activeRow;
+      return true;
+    };
+  }
+
+  function makeSeq() {
+    const seq = [];
+    for (let f = 0; f < 1875; f++) seq.push(f * 0.016); // 30s @ 60fps
+    return seq;
+  }
+
+  function bench() {
+    const Ns = [200, 2000, 20000];
+    const seq = makeSeq();
+    const out = {};
+    for (const n of Ns) {
+      const caps = buildCaps(n), rows = buildRows(n);
+      const repeat = n >= 20000 ? 8 : 40;
+      for (const kind of ['old', 'new']) {
+        const fn = kind === 'old' ? makeOld(caps, rows) : makeNew(caps, rows);
+        let sameSum = 0, sameCnt = 0, swSum = 0, swCnt = 0;
+        for (let r = 0; r < 3; r++) for (const t of seq) fn(t); // 预热
+        const t0 = performance.now();
+        for (let r = 0; r < repeat; r++) {
+          for (const t of seq) {
+            const s = performance.now();
+            const sw = fn(t);
+            const d = performance.now() - s;
+            if (sw) { swSum += d; swCnt++; } else { sameSum += d; sameCnt++; }
+          }
+        }
+        out[n + '_' + kind] = {
+          sameUs: +(sameSum / sameCnt * 1000).toFixed(2),
+          switchUs: +(swSum / swCnt * 1000).toFixed(2),
+          totalMs: +(performance.now() - t0).toFixed(1)
+        };
+      }
+      document.getElementById('status').textContent = 'done N=' + n;
+    }
+    window.__bench = out;
+    document.title = 'DONE';
+  }
+  bench();
+</script>
+</body>
+</html>
